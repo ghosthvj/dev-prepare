@@ -187,7 +187,7 @@ ensure_env_values() {
   case "$host" in
     ''|127.0.0.1|localhost|::1) ;;
     *)
-      if ! env_has "$f" OVIS_TOKEN && ! env_has "$f" HERDR_WEB_TOKEN; then
+      if [[ -z "$(env_get "$f" OVIS_TOKEN)" && -z "$(env_get "$f" HERDR_WEB_TOKEN)" ]]; then
         env_upsert "$f" OVIS_TOKEN "$(gen_token)"
         changed=1
         warn "HOST=$host sin token: generé OVIS_TOKEN en $f (con HOST abierto el token es obligatorio)"

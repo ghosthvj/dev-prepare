@@ -303,5 +303,11 @@ check "instalación de Ovis comprueba el core" 0 \
   fixture bash "$OVIS" --route instalador --no-service --host ovis.test
 eq "preflight real conserva la consulta al core" 'server status --json' "$(grep '^server ' "$CALLS")"
 
+printf 'HOST=ovis.test\nPORT=7317\nOVIS_TOKEN=\nHERDR_WEB_TOKEN=\n' > "$TMP/home/.config/ovis/env"
+check "Ovis repara los tokens vacíos en un host de red" 0 \
+  fixture bash "$OVIS" --route instalador --no-service
+check "el archivo reparado tiene un token no vacío" 0 \
+  grep -qE '^OVIS_TOKEN=[[:xdigit:]]{64}$' "$TMP/home/.config/ovis/env"
+
 printf '\n%d ok, %d fallas\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
