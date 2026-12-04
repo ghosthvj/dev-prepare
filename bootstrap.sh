@@ -5,6 +5,7 @@
 #   install-node.sh → install-go.sh → install-tooling.sh → install-terminal.sh
 #   → npm i -g gentle-pi → gentle-shell upgrade --channel main → gentle-shell setup
 #   → install-dev-env.sh → install-shell-env.sh
+#   → install-herdr-core.sh → install-ovis.sh
 #
 # Uso:  ./bootstrap.sh                          -> menú interactivo (o todos, si no hay TTY)
 #       ./bootstrap.sh --all                    -> todos los pasos, sin menú
@@ -12,10 +13,11 @@
 #       ./bootstrap.sh --dry-run                -> muestra el plan, sin ejecutar nada
 #       ./bootstrap.sh --channel main|release   -> canal de gentle-shell (default: main)
 #       ./bootstrap.sh --skip-terminal|--skip-browsers|--skip-setup
+#       ./bootstrap.sh --skip-herdr|--skip-ovis -> sin herdr-core / sin ovis
 #
 # Correr como TU usuario (no con sudo): los pasos que necesitan root lo piden solos.
-# No actualiza node/go/gentle-pi si ya están; tooling, terminal, MCPs y entorno de
-# shell sí se re-ejecutan en cada corrida (son idempotentes, no reinstalan).
+# No actualiza node/go/gentle-pi/herdr-core si ya están; tooling, terminal, MCPs, ovis y
+# entorno de shell sí se re-ejecutan en cada corrida (son idempotentes, no reinstalan).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -45,11 +47,17 @@ DRY_RUN=0
 SKIP_TERMINAL=0
 SKIP_BROWSERS=0
 SKIP_SETUP=0
+SKIP_HERDR=0
+SKIP_OVIS=0
 CHANNEL="main"
 FORCE_ALL=0
 ONLY=""
 
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() {
+  # Imprime el bloque de comentarios de cabecera (línea 2 en adelante) hasta la
+  # primera línea que no sea comentario: no hay rangos fijos que queden cortos.
+  awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -57,10 +65,12 @@ while [[ $# -gt 0 ]]; do
     --skip-terminal)  SKIP_TERMINAL=1 ;;
     --skip-browsers)  SKIP_BROWSERS=1 ;;
     --skip-setup)     SKIP_SETUP=1 ;;
+    --skip-herdr)     SKIP_HERDR=1 ;;
+    --skip-ovis)      SKIP_OVIS=1 ;;
     --all)            FORCE_ALL=1 ;;
     --only)
       shift
-      [[ $# -gt 0 ]] || die "--only necesita un paso (1-8 o nombre)"
+      [[ $# -gt 0 ]] || die "--only necesita un paso (1-10 o nombre)"
       ONLY="$1" ;;
     --only=*)         ONLY="${1#*=}" ;;
     --channel)
@@ -166,7 +176,8 @@ preflight() {
   local missing=""
   local s
   for s in install-node.sh install-go.sh install-tooling.sh install-terminal.sh \
-           install-dev-env.sh install-shell-env.sh; do
+           install-dev-env.sh install-shell-env.sh \
+           install-herdr-core.sh install-ovis.sh; do
     [[ -f "$SCRIPT_DIR/$s" ]] || missing="$missing $s"
   done
   [[ -z "$missing" ]] || die "faltan scripts junto a este bootstrap:$missing"
@@ -185,7 +196,7 @@ preflight() {
 # Pasos
 # ----------------------------------------------------------------------------
 step1_node() {
-  step "1/8 Node + pnpm"
+  step "1/10 Node + pnpm"
   if have node && have npm; then
     skip "node $(node -v) ya instalado (no se actualiza solo)"
   else
@@ -198,7 +209,7 @@ step1_node() {
 }
 
 step2_go() {
-  step "2/8 Go"
+  step "2/10 Go"
   if have go || [[ -x /usr/local/go/bin/go ]]; then
     local go_bin
     go_bin="$(have go && command -v go || echo /usr/local/go/bin/go)"
@@ -209,7 +220,7 @@ step2_go() {
 }
 
 step3_tooling() {
-  step "3/8 Tooling base"
+  step "3/10 Tooling base"
   if ! have go && [[ ! -x /usr/local/go/bin/go ]]; then
     die "sin Go no se puede compilar yq v4: corré primero el paso 2"
   fi
@@ -217,7 +228,7 @@ step3_tooling() {
 }
 
 step4_terminal() {
-  step "4/8 Personalización de shell (install-terminal.sh)"
+  step "4/10 Personalización de shell (install-terminal.sh)"
   if [[ $SKIP_TERMINAL -eq 1 ]]; then
     skip "--skip-terminal"
   elif [[ -f "$HOME_DIR/.config/fastfetch/config.jsonc" ]] \
@@ -235,7 +246,7 @@ step4_terminal() {
 }
 
 step5_gentlepi() {
-  step "5/8 gentle-pi (canal $CHANNEL)"
+  step "5/10 gentle-pi (canal $CHANNEL)"
   ensure_npm_prefix
   if have gentle-shell; then
     skip "gentle-shell ya instalado"
@@ -282,7 +293,7 @@ step5_gentlepi() {
 }
 
 step6_provision() {
-  step "6/8 Provisioning de gentle-shell"
+  step "6/10 Provisioning de gentle-shell"
   if [[ $SKIP_SETUP -eq 1 ]]; then
     skip "--skip-setup"
   elif ! have gentle-shell; then
@@ -309,7 +320,7 @@ step6_provision() {
 }
 
 step7_mcp() {
-  step "7/8 MCPs y Playwright"
+  step "7/10 MCPs y Playwright"
   # Este chequeo va ANTES de instalar codegraph: si gentle-shell no está, install-dev-env.sh
   # escribiría la config en ~/.pi/agent/mcp.json (ruta que gentle-shell no lee) y el paso
   # abortaba habiendo dejado codegraph instalado a medias.
@@ -335,11 +346,32 @@ step7_mcp() {
 }
 
 step8_shellenv() {
-  step "8/8 Entorno de shell y Gentle AI"
+  step "8/10 Entorno de shell y Gentle AI"
   if [[ ! -f "$AGENT_HOME/settings.json" ]]; then
     warn "sin $AGENT_HOME/settings.json los invariantes de imágenes se omiten"
   fi
   run bash "$SCRIPT_DIR/install-shell-env.sh"
+}
+
+step9_herdr_core() {
+  step "9/10 herdr-core (hc): terminales que sobreviven, con arranque en el boot"
+  if [[ $SKIP_HERDR -eq 1 ]]; then
+    skip "--skip-herdr"
+    return 0
+  fi
+  # install-herdr-core.sh NO actualiza un hc que ya está (un update desalinea el protocolo
+  # que ovis espera): para forzarlo, ./install-herdr-core.sh --update
+  run bash "$SCRIPT_DIR/install-herdr-core.sh"
+}
+
+step10_ovis() {
+  step "10/10 Ovis (web y teléfono) apuntando a herdr-core, con arranque en el boot"
+  if [[ $SKIP_OVIS -eq 1 ]]; then
+    skip "--skip-ovis"
+    return 0
+  fi
+  # ovis nunca arranca el core: si el paso 9 se salteó y no hay core, el script corta acá.
+  run bash "$SCRIPT_DIR/install-ovis.sh"
 }
 
 summary() {
@@ -359,6 +391,8 @@ Comprobaciones rápidas:
   bash -lc 'command -v gentle-ai yq uv gentle-shell'
   ~/.local/bin/gentle-ai --version
   gentle-shell mcp list
+  ~/.local/bin/hc server status
+  curl -s http://127.0.0.1:7317/api/health
 EOF
 }
 
@@ -374,6 +408,8 @@ STEP_NAMES=(
   "Provisioning de gentle-shell"
   "MCPs + Playwright"
   "Entorno de shell y Gentle AI (wrapper, dotfiles, settings)"
+  "herdr-core (hc) + arranque en el boot"
+  "Ovis sobre herdr-core + arranque en el boot"
 )
 
 run_step() {
@@ -386,7 +422,9 @@ run_step() {
     6) step6_provision ;;
     7) step7_mcp ;;
     8) step8_shellenv ;;
-    *) die "Paso inválido: $1 (usá 1-8)" ;;
+    9) step9_herdr_core ;;
+    10) step10_ovis ;;
+    *) die "Paso inválido: $1 (usá 1-10)" ;;
   esac
 }
 
@@ -394,7 +432,8 @@ run_step() {
 resolve_only() {
   local sel="$1"
   case "$sel" in
-    [1-8]) printf '%s' "$sel"; return 0 ;;
+    [1-9]) printf '%s' "$sel"; return 0 ;;
+    10)    printf '%s' "$sel"; return 0 ;;
     node|nodejs)          printf '1' ;;
     go|golang)            printf '2' ;;
     tooling|tools)        printf '3' ;;
@@ -403,6 +442,8 @@ resolve_only() {
     provision|setup)      printf '6' ;;
     mcp|mcps|playwright)  printf '7' ;;
     shellenv|env|wrapper) printf '8' ;;
+    herdr|herdr-core|hc)  printf '9' ;;
+    ovis|web|phone)       printf '10' ;;
     *) return 1 ;;
   esac
 }
@@ -416,6 +457,8 @@ run_all() {
   step6_provision
   step7_mcp
   step8_shellenv
+  step9_herdr_core
+  step10_ovis
   summary
 }
 
@@ -426,7 +469,7 @@ show_menu() {
     printf '%s  %s\n' "$DIM" "$(printf '─%.0s' {1..44})$RESET"
     printf '  %s1)%s Todos los pasos, en orden\n' "$BOLD" "$RESET"
     local i
-    for i in 1 2 3 4 5 6 7 8; do
+    for i in 1 2 3 4 5 6 7 8 9 10; do
       printf '  %s%d)%s %s\n' "$BOLD" "$((i + 1))" "$RESET" "${STEP_NAMES[$((i - 1))]}"
     done
     printf '  %s0)%s Salir\n' "$BOLD" "$RESET"
@@ -442,8 +485,8 @@ show_menu() {
     case "$choice" in
       1) run_all; return 0 ;;
       0|q|salir) info "nada que hacer."; return 0 ;;
-      [2-9]) run_step "$((choice - 1))"; return 0 ;;
-      *) warn "opción inválida: '$choice' (1-9 o 0)" ;;
+      [2-9]|1[01]) run_step "$((choice - 1))"; return 0 ;;
+      *) warn "opción inválida: '$choice' (1-11 o 0)" ;;
     esac
   done
 }
@@ -458,7 +501,7 @@ if [[ -n "$ONLY" ]]; then
     run_step "$resolved"
     summary
   else
-    die "paso desconocido: '$ONLY' (usá 1-8 o node|go|tooling|terminal|gentlepi|provision|mcp|shellenv)"
+    die "paso desconocido: '$ONLY' (usá 1-10 o node|go|tooling|terminal|gentlepi|provision|mcp|shellenv|herdr|ovis)"
   fi
 elif [[ $FORCE_ALL -eq 1 ]] || [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
   run_all
