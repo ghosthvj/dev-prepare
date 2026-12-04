@@ -163,7 +163,7 @@ ensure_runtime() {
 # moverlo hay que pasarlo explícito con --host.
 # La contracara es obligatoria: con HOST no-loopback, sin token ovis sirve acceso total.
 ensure_env_values() {
-  local f="$1" changed=0 host
+  local f="$1" changed=0 host offsets offset
 
   if [[ -n "$FORCE_HOST" ]]; then
     host="$(env_get "$f" HOST)"
@@ -190,7 +190,17 @@ ensure_env_values() {
       if [[ -z "$(env_get "$f" OVIS_TOKEN)" && -z "$(env_get "$f" HERDR_WEB_TOKEN)" ]]; then
         if grep -qE '^(OVIS_TOKEN|HERDR_WEB_TOKEN)=.+' "$f"; then
           # Las asignaciones vacías duplicadas no deben provocar una rotación.
-          sed --follow-symlinks -i -E '/^(OVIS_TOKEN|HERDR_WEB_TOKEN)=$/d' "$f"
+          if [[ -w "$(dirname "$(readlink -f -- "$f")")" ]]; then
+            sed --follow-symlinks -i -E '/^(OVIS_TOKEN|HERDR_WEB_TOKEN)=$/d' "$f"
+          else
+            # Sin permiso para renombrar: comentar sólo las líneas vacías, sin truncar.
+            offsets="$(grep -bE '^(OVIS_TOKEN|HERDR_WEB_TOKEN)=$' "$f" | cut -d: -f1)" \
+              || die "no pude localizar las asignaciones vacías de token"
+            while IFS= read -r offset; do
+              printf '#' | dd of="$f" bs=1 seek="$offset" conv=notrunc status=none \
+                || die "no pude comentar la asignación vacía de token"
+            done <<< "$offsets"
+          fi
         else
           env_upsert "$f" OVIS_TOKEN "$(gen_token)"
           warn "HOST=$host sin token: generé OVIS_TOKEN en $f (con HOST abierto el token es obligatorio)"

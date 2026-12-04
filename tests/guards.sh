@@ -316,5 +316,17 @@ check "Ovis repara una asignación vacía duplicada" 0 \
 eq "Ovis conserva el token existente como valor efectivo" fixture-modern \
   "$(env_get "$TMP/home/.config/ovis/env" OVIS_TOKEN)"
 
+env_dir="$TMP/home/.config/ovis"
+f="$env_dir/env"
+printf 'HOST=ovis.test\nPORT=7317\nOVIS_TOKEN=fixture-retain\nOVIS_TOKEN=\nEXTRA=keep\n' > "$f"
+chmod 600 "$f"
+chmod 500 "$env_dir"
+check "Ovis repara un env escribible en un directorio no escribible" 0 \
+  fixture bash "$OVIS" --route instalador --no-service
+chmod 700 "$env_dir"
+eq "Ovis conserva el token sin escribir en el directorio" fixture-retain "$(env_get "$f" OVIS_TOKEN)"
+eq "Ovis conserva las claves ajenas" keep "$(env_get "$f" EXTRA)"
+eq "Ovis conserva los permisos del env reparado" 600 "$(stat -c%a "$f")"
+
 printf '\n%d ok, %d fallas\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
