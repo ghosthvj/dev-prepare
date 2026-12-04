@@ -29,7 +29,7 @@ lo necesita.
 | 5 | — | `npm i -g gentle-pi` y canal (main/release) |
 | 6 | — | `gentle-shell setup` |
 | 7 | `install-dev-env.sh` | MCPs (`mcp.json`) + browsers de Playwright |
-| 8 | `install-shell-env.sh` | Bloque gestionado en `.bashrc`/`.profile`, wrapper `gentle-ai` |
+| 8 | — / `install-shell-env.sh` | CLI de HyperFrames (npm) y FFmpeg (apt) si faltan; bloques de `.bashrc`/`.profile` y wrapper `gentle-ai` |
 | 9 | `install-herdr-core.sh` | `hc` (herdr-core) + unidad de usuario + lingering |
 | 10 | `install-ovis.sh` | Ovis apuntando a herdr-core + unidad de usuario |
 
@@ -45,6 +45,10 @@ Ovis escucha en todas las IPs del equipo y exige token; `./install-ovis.sh --hos
 lo deja sólo loopback. Los pasos 9 y 10 tienen su propio detalle en
 [`docs/herdr-core-ovis.md`](docs/herdr-core-ovis.md): orden, arranque en el boot y las
 trampas de Ovis (runtime, token, lingering).
+
+Si ya corriste el bootstrap, usá `./bootstrap.sh --only 8` para sumar HyperFrames sin
+repetir los demás pasos. El paso conserva el CLI y FFmpeg si ya están en `PATH`.
+En una nueva shell, comprobá la instalación con `hyperframes --version`.
 
 ## Variables de entorno
 

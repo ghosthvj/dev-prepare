@@ -328,5 +328,91 @@ eq "Ovis conserva el token sin escribir en el directorio" fixture-retain "$(env_
 eq "Ovis conserva las claves ajenas" keep "$(env_get "$f" EXTRA)"
 eq "Ovis conserva los permisos del env reparado" 600 "$(stat -c%a "$f")"
 
+# El paso 8 se ejecuta con npm, sudo y el script de dotfiles simulados.
+export HF_BIN="$TMP/bin" HF_CALLS="$TMP/hf-calls"
+cat > "$HF_BIN/npm" <<'EOF'
+#!/bin/sh
+case "$*" in
+  'config get prefix') printf '%s\n' "$HOME/.npm-global" ;;
+  'install -g hyperframes')
+    printf '%s\n' "$*" >> "$HF_CALLS"
+    printf '#!/bin/sh\necho 1.0.0\n' > "$HF_BIN/hyperframes"
+    chmod +x "$HF_BIN/hyperframes" ;;
+  *) exit 99 ;;
+esac
+EOF
+cat > "$HF_BIN/sudo" <<'EOF'
+#!/bin/sh
+case "$*" in
+  '-n true') ;;
+  'apt-get install -y ffmpeg')
+    printf '%s\n' "$*" >> "$HF_CALLS"
+    printf '#!/bin/sh\nexit 0\n' > "$HF_BIN/ffmpeg"
+    chmod +x "$HF_BIN/ffmpeg" ;;
+  *) exit 99 ;;
+esac
+EOF
+cat > "$HF_BIN/bash" <<'EOF'
+#!/bin/sh
+printf 'dotfiles\n' >> "$HF_CALLS"
+EOF
+chmod +x "$HF_BIN/npm" "$HF_BIN/sudo" "$HF_BIN/bash"
+hyperframes_step() (
+  # The child Bash imports and invokes this function.
+  # shellcheck disable=SC2317
+  command() {
+    case "$*" in
+      '-v hyperframes'|'-v ffmpeg') [[ -x "$HF_BIN/$2" ]] ;;
+      *) builtin command "$@" ;;
+    esac
+  }
+  export -f command
+  fixture /bin/bash "$BOOTSTRAP" --only 8 "$@"
+)
+: > "$HF_CALLS"
+check "paso 8: dry-run de HyperFrames no ejecuta instaladores" 0 hyperframes_step --dry-run
+eq "paso 8: dry-run no modifica el entorno" '' "$(<"$HF_CALLS")"
+check "paso 8: instala HyperFrames antes de configurar el shell" 0 hyperframes_step
+eq "paso 8: instala FFmpeg y el CLI en orden" $'apt-get install -y ffmpeg\ninstall -g hyperframes\ndotfiles' "$(<"$HF_CALLS")"
+: > "$HF_CALLS"
+check "paso 8: conserva HyperFrames y FFmpeg ya instalados" 0 hyperframes_step
+eq "paso 8: la repetición sólo configura el shell" dotfiles "$(<"$HF_CALLS")"
+
+custom_prefix_login() (
+  export HOME="$TMP/custom-home" PREFIX="$TMP/custom-home/tools"
+  export PATH="$TMP/custom-bin:$PATH"
+  mkdir -p "$PREFIX" "$TMP/custom-bin"
+  cp "$HF_BIN/sudo" "$HF_BIN/ffmpeg" "$TMP/custom-bin/"
+  cat > "$TMP/custom-bin/npm" <<'EOF'
+#!/bin/sh
+case "$*" in
+  'config get prefix') printf '%s\n' "$PREFIX" ;;
+  'install -g hyperframes')
+    mkdir -p "$PREFIX/bin"
+    printf '#!/bin/sh\necho fixture-hf\n' > "$PREFIX/bin/hyperframes"
+    chmod +x "$PREFIX/bin/hyperframes" ;;
+  *) exit 99 ;;
+esac
+EOF
+  cat > "$TMP/custom-bin/bash" <<'EOF'
+#!/bin/sh
+if [ "$1" = -lc ]; then
+  exec /bin/bash --noprofile --norc -c '. "$HOME/.profile"; eval "$1"' -- "$2"
+fi
+exec /bin/bash "$@"
+EOF
+  chmod +x "$TMP/custom-bin/npm" "$TMP/custom-bin/bash"
+  # The child Bash imports and invokes this function.
+  # shellcheck disable=SC2317
+  command() {
+    if [[ "$*" == '-v hyperframes' && ":$PATH:" != *":$PREFIX/bin:"* ]]; then return 1; fi
+    builtin command "$@"
+  }
+  export -f command
+  /bin/bash "$BOOTSTRAP" --only 8 >/dev/null || return 1
+  [[ "$(/bin/bash --noprofile --norc -c '. "$HOME/.profile"; hyperframes --version')" == fixture-hf ]]
+)
+check "paso 8: el login encuentra HyperFrames con un prefix personalizado" 0 custom_prefix_login
+
 printf '\n%d ok, %d fallas\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

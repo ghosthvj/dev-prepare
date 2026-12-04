@@ -4,7 +4,7 @@
 # Orquesta, verificando dependencias antes de cada paso:
 #   install-node.sh → install-go.sh → install-tooling.sh → install-terminal.sh
 #   → npm i -g gentle-pi → gentle-shell upgrade --channel main → gentle-shell setup
-#   → install-dev-env.sh → install-shell-env.sh
+#   → install-dev-env.sh → HyperFrames + FFmpeg → install-shell-env.sh
 #   → install-herdr-core.sh → install-ovis.sh
 #
 # Uso:  ./bootstrap.sh                          -> menú interactivo (o todos, si no hay TTY)
@@ -346,7 +346,26 @@ step7_mcp() {
 }
 
 step8_shellenv() {
-  step "8/10 Entorno de shell y Gentle AI"
+  step "8/10 HyperFrames, entorno de shell y Gentle AI"
+  if ! have hyperframes; then
+    [[ $DRY_RUN -eq 1 ]] || have npm || die "falta npm para instalar HyperFrames: corré primero el paso 1"
+  fi
+  if ! have ffmpeg; then
+    run sudo apt-get install -y ffmpeg
+    [[ $DRY_RUN -eq 1 ]] || have ffmpeg || die "apt terminó pero 'ffmpeg' no está en PATH"
+  fi
+  if have hyperframes; then
+    ok "hyperframes ya instalado"
+  else
+    ensure_npm_prefix
+    run npm install -g hyperframes
+    if [[ $DRY_RUN -eq 0 ]]; then
+      local npm_prefix
+      npm_prefix="$(npm config get prefix)"
+      export PATH="$npm_prefix/bin:$PATH"
+      have hyperframes || die "npm terminó pero 'hyperframes' no está en PATH"
+    fi
+  fi
   if [[ ! -f "$AGENT_HOME/settings.json" ]]; then
     warn "sin $AGENT_HOME/settings.json los invariantes de imágenes se omiten"
   fi
@@ -407,7 +426,7 @@ STEP_NAMES=(
   "gentle-pi + canal $CHANNEL"
   "Provisioning de gentle-shell"
   "MCPs + Playwright"
-  "Entorno de shell y Gentle AI (wrapper, dotfiles, settings)"
+  "HyperFrames, entorno de shell y Gentle AI (wrapper, dotfiles, settings)"
   "herdr-core (hc) + arranque en el boot"
   "Ovis sobre herdr-core + arranque en el boot"
 )

@@ -436,6 +436,14 @@ case ":$PATH:" in
   *":$HOME/.npm-global/bin:"*) ;;
   *) export PATH="$HOME/.npm-global/bin:$PATH" ;;
 esac
+# Si npm usa un prefijo personalizado, no hace falta cambiar esa configuración.
+if ! command -v hyperframes >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+    if hf_npm_prefix="$(npm config get prefix 2>/dev/null)" && [ -n "$hf_npm_prefix" ] &&
+       [ -x "$hf_npm_prefix/bin/hyperframes" ]; then
+        export PATH="$hf_npm_prefix/bin:$PATH"
+    fi
+    unset hf_npm_prefix
+fi
 HF_BODY
 )"
 
