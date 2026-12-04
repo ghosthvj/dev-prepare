@@ -188,10 +188,15 @@ ensure_env_values() {
     ''|127.0.0.1|localhost|::1) ;;
     *)
       if [[ -z "$(env_get "$f" OVIS_TOKEN)" && -z "$(env_get "$f" HERDR_WEB_TOKEN)" ]]; then
-        env_upsert "$f" OVIS_TOKEN "$(gen_token)"
+        if grep -qE '^(OVIS_TOKEN|HERDR_WEB_TOKEN)=.+' "$f"; then
+          # Las asignaciones vacías duplicadas no deben provocar una rotación.
+          sed --follow-symlinks -i -E '/^(OVIS_TOKEN|HERDR_WEB_TOKEN)=$/d' "$f"
+        else
+          env_upsert "$f" OVIS_TOKEN "$(gen_token)"
+          warn "HOST=$host sin token: generé OVIS_TOKEN en $f (con HOST abierto el token es obligatorio)"
+          detail "sin token, ovis sirve acceso total (via: \"open\") y sólo imprime un warning"
+        fi
         changed=1
-        warn "HOST=$host sin token: generé OVIS_TOKEN en $f (con HOST abierto el token es obligatorio)"
-        detail "sin token, ovis sirve acceso total (via: \"open\") y sólo imprime un warning"
       fi ;;
   esac
 

@@ -309,5 +309,12 @@ check "Ovis repara los tokens vacíos en un host de red" 0 \
 check "el archivo reparado tiene un token no vacío" 0 \
   grep -qE '^OVIS_TOKEN=[[:xdigit:]]{64}$' "$TMP/home/.config/ovis/env"
 
+printf 'HOST=ovis.test\nPORT=7317\nOVIS_TOKEN=fixture-modern\nOVIS_TOKEN=\nHERDR_WEB_TOKEN=\n' \
+  > "$TMP/home/.config/ovis/env"
+check "Ovis repara una asignación vacía duplicada" 0 \
+  fixture bash "$OVIS" --route instalador --no-service
+eq "Ovis conserva el token existente como valor efectivo" fixture-modern \
+  "$(env_get "$TMP/home/.config/ovis/env" OVIS_TOKEN)"
+
 printf '\n%d ok, %d fallas\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

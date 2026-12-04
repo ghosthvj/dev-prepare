@@ -43,8 +43,8 @@ el core tiene que estar vivo: ovis nunca lo arranca.
 1. **Escuchar en todas las IPs obliga a token.** Ovis gatea los datos por `OVIS_TOKEN`:
    sin token, con `HOST` no-loopback, sirve **acceso total** (`via: "open"`) y sólo imprime
    un warning. Cuando `HOST` no es loopback, el instalador genera un token si no hay
-   uno con valor, deja el `env` en `0600` y la unidad **no arranca** si el token falta o está
-   vacío (con `HOST` vacío o ausente, ovis usa loopback y no hace falta token).
+   uno con valor. Si una asignación vacía oculta un token existente, conserva ese token.
+   El `env` queda en `0600` y la unidad **no arranca** si el token falta o está vacío (con `HOST` vacío o ausente, ovis usa loopback y no hace falta token).
 2. **HTTP plano con token = token legible en el camino de red.** Abrir `0.0.0.0` es lo que
    permite llegar desde el teléfono o desde otra máquina, pero sobre `http://` cualquiera
    que vea el tráfico lee el token y después cada tecla. Para eso hay tres salidas, y no
